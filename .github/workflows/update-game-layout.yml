@@ -1,0 +1,50 @@
+name: Update game layout
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update-game-layout.yml']
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply verified layout update
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          p = Path('infinity_defense.html')
+          data = p.read_bytes()
+          target = 'b15bcd8c6b1adeee4fb9146181cf5fa58578e27eaa792580151b756b47bacf0f'
+          if hashlib.sha256(data).hexdigest() == target:
+              raise SystemExit(0)
+          blob = b'blob ' + str(len(data)).encode() + b'\0' + data
+          assert hashlib.sha1(blob).hexdigest() == '254958e8d6eae75bbafab8200473b5c998ff0dc2', 'Unexpected source version'
+          s = data.decode('utf-8')
+          start = s.index('#accountStack{display:contents}')
+          end = s.index('\n#accountToggle{', start)
+          css = '''#dock #bstat,html.pcm #dock #bstat{display:block!important;position:fixed;left:10px;right:auto;top:98px;bottom:auto;width:124px;box-sizing:border-box;text-align:left;z-index:45}
+          #dock #accountStack{position:fixed;left:10px;top:142px;right:auto;bottom:auto;width:124px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;z-index:45}
+          #dock #accountStack #bsc,#dock #accountStack #accountToggle{position:static!important;display:block;width:100%;margin:0;box-sizing:border-box;text-align:left;padding:8px 10px}'''
+          s = s[:start] + css + s[end:]
+          start = s.index("const place=()=>{const s=el('bsc');")
+          end = s.index('\n const br=b.getBoundingClientRect();', start)
+          js = "const place=()=>{const s=el('bsc'),stats=el('bstat');if(!s||!stats)return;const r=stats.getBoundingClientRect(),z=parseFloat(document.documentElement.style.zoom)||1;\n stack.style.left=r.left/z+'px';stack.style.top=(r.bottom+8)/z+'px';stack.style.width=r.width/z+'px';"
+          s = s[:start] + js + s[end:]
+          old = 'Le bouton Compte est placé sous Succès ; inscription, connexion et sauvegarde manuelle sont reliées au serveur du site (déploiement nécessaire).'
+          new = 'Interface : Stats, Succès et Compte sont affichés en colonne à gauche de l’écran, dans cet ordre, sur PC et téléphone. Le panneau Compte conserve la connexion et les sauvegardes manuelles sur le site hébergé.'
+          assert s.count(old) == 1
+          s = s.replace(old, new, 1)
+          result = s.encode('utf-8')
+          assert hashlib.sha256(result).hexdigest() == target, 'Output does not match approved HTML'
+          p.write_bytes(result)
+          PY
+          if git diff --quiet -- infinity_defense.html; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add infinity_defense.html
+          git commit -m 'Place Stats, Achievements and Account on the left'
+          git push origin HEAD:main
