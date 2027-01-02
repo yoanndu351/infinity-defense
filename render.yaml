@@ -4,9 +4,22 @@ services:
     runtime: python
     plan: free
     region: frankfurt
+    repo: https://github.com/yoanndu351/infinity-defense
+    branch: main
+    autoDeployTrigger: commit
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn server:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --access-logfile -
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: infinity-defense-db
+          property: connectionString
+databases:
+  - name: infinity-defense-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "18"
+    databaseName: infinity_defense_db
+    user: infinity_defense_db_user
+    ipAllowList: []
